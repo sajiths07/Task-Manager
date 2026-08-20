@@ -1,0 +1,63 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code
+.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication / obfuscation
+app.*.symbols
+app.*.map.json
+
+# Android Studio build artifacts
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Firebase / secrets
+# Keep real google-services.json out of git (use the .example file).
+**/google-services.json
+!**/google-services.json.example
+**/GoogleService-Info.plist
+
+# Env secrets — never commit real values
+.env
+!.env.example
+
+# Hive / generated (if using hive_generator)
+*.g.dart
+
+# Platform lock / tool caches
+**/Pods/
+**/DerivedData/
+*.jks
+*.keystore
+key.properties
