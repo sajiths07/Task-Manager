@@ -59,7 +59,7 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
       auth.ownerId!.isNotEmpty &&
       _firebaseAvailable &&
       connectivity.isOnline &&
-      (auth.isSignedIn || auth.isAnonymousGuest);
+      (auth.isSignedIn || auth.canDeviceIdBackup);
   bool get hasPendingChanges =>
       _tasks.any((t) => t.pendingAction != PendingAction.none);
 
@@ -102,6 +102,9 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _init() async {
     await loadTasks();
+    if (auth.isGuestSession) {
+      await auth.ensureDeviceIdBackup();
+    }
     final owner = auth.ownerId;
     if (owner != null && owner.isNotEmpty) {
       _boundUid = owner;
@@ -114,11 +117,13 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
     final owner = auth.ownerId;
     final migrationFrom =
         auth.isSignedIn ? auth.takePendingMigrationOwnerId() : null;
+    final ownerChanged = owner != _boundUid || migrationFrom != null;
 
-    if (owner != _boundUid || migrationFrom != null) {
+    if (ownerChanged) {
       _boundUid = owner;
       if (owner != null && owner.isNotEmpty) {
         () async {
+          _firebaseAvailable = true;
           if (migrationFrom != null && migrationFrom != owner) {
             await _migrateOwner(fromId: migrationFrom, toId: owner);
           }
@@ -128,6 +133,9 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
       } else {
         loadTasks();
       }
+    } else if (auth.canDeviceIdBackup || auth.isSignedIn) {
+      _firebaseAvailable = true;
+      unawaited(_syncIfPossible());
     }
     notifyListeners();
   }
@@ -135,7 +143,11 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
   void _onConnectivityChanged() {
     if (connectivity.isOnline && connectivity.justCameOnline) {
       connectivity.acknowledgeOnlineTransition();
-      _syncIfPossible();
+      if (auth.isGuestSession) {
+        unawaited(auth.ensureDeviceIdBackup().then((_) => _syncIfPossible()));
+      } else {
+        _syncIfPossible();
+      }
     }
     notifyListeners();
   }
@@ -143,7 +155,11 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _syncIfPossible();
+      if (auth.isGuestSession) {
+        unawaited(auth.ensureDeviceIdBackup().then((_) => _syncIfPossible()));
+      } else {
+        _syncIfPossible();
+      }
     }
   }
 
@@ -176,7 +192,6 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Moves cloud + local tasks from a guest device key onto a signed-in account.
   Future<void> _migrateOwner({
     required String fromId,
     required String toId,
@@ -206,7 +221,6 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
     } catch (_) {
-      // Offline / rules — local claim still runs next.
     }
 
     final all = await _localDb.getAllTasks();
@@ -323,7 +337,9 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
       }
       notifyListeners();
     } catch (e) {
-      _firebaseAvailable = false;
+      if (!auth.canDeviceIdBackup) {
+        _firebaseAvailable = false;
+      }
       if (_tasks.isEmpty) {
         _loadState = LoadState.empty;
       }
@@ -478,7 +494,9 @@ class TaskController extends ChangeNotifier with WidgetsBindingObserver {
       _errorMessage = e.message;
       notifyListeners();
     } catch (_) {
-      _firebaseAvailable = false;
+      if (!auth.canDeviceIdBackup) {
+        _firebaseAvailable = false;
+      }
     }
   }
 

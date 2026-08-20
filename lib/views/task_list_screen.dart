@@ -103,42 +103,41 @@ class _TaskListScreenState extends State<TaskListScreen> {
     }
 
     final auth = context.watch<AuthController>();
-    if (!auth.isSignedIn && !auth.skippedAuth) {
-      return const Tooltip(
-        message: 'Local only — sign in or continue as guest to sync',
-        child: Padding(
-          padding: EdgeInsets.all(12),
-          child: Icon(Icons.cloud_off_outlined),
-        ),
-      );
-    }
 
     if (!auth.isSignedIn && auth.skippedAuth) {
-      if (!auth.isAnonymousGuest) {
-        return const Tooltip(
-          message: 'Guest mode — local only until cloud backup connects',
-          child: Padding(
-            padding: EdgeInsets.all(12),
-            child: Icon(Icons.cloud_off_outlined),
-          ),
-        );
-      }
-      if (!controller.isOnline || controller.hasPendingChanges) {
+      if (!controller.isOnline) {
         return Tooltip(
-          message: controller.isOnline
-              ? 'Guest backup pending'
-              : 'Offline — guest tasks saved locally',
+          message: AppConstants.guestSyncOffline,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Icon(Icons.cloud_off, color: AppTheme.priorityMedium),
           ),
         );
       }
+      if (controller.hasPendingChanges && auth.canDeviceIdBackup) {
+        return const Tooltip(
+          message: AppConstants.guestSyncPending,
+          child: Padding(
+            padding: EdgeInsets.all(12),
+            child: Icon(Icons.cloud_upload_outlined, color: AppTheme.secondary),
+          ),
+        );
+      }
       return const Tooltip(
-        message: 'Guest device backup active',
+        message: AppConstants.guestSyncActive,
         child: Padding(
           padding: EdgeInsets.all(12),
           child: Icon(Icons.cloud_done, color: AppTheme.success),
+        ),
+      );
+    }
+
+    if (!auth.isSignedIn && !auth.skippedAuth) {
+      return const Tooltip(
+        message: 'Local only — sign in or continue as guest to sync',
+        child: Padding(
+          padding: EdgeInsets.all(12),
+          child: Icon(Icons.cloud_off_outlined),
         ),
       );
     }
@@ -193,9 +192,12 @@ class _TaskListScreenState extends State<TaskListScreen> {
         return const [
           PopupMenuItem(
             enabled: false,
-            child: Text('Guest mode (device backup)'),
+            child: Text(AppConstants.guestModeMenuTitle),
           ),
-          PopupMenuItem(value: 'signin', child: Text('Sign in to keep tasks')),
+          PopupMenuItem(
+            value: 'signin',
+            child: Text(AppConstants.guestSignInMenuLabel),
+          ),
         ];
       },
       icon: Icon(

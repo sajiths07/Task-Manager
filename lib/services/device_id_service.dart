@@ -4,10 +4,6 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
-/// Resolves a stable-enough device id for guest task restore after reinstall.
-///
-/// On Android this uses [AndroidDeviceInfo.id] (Settings.Secure.ANDROID_ID),
-/// which typically survives app uninstall on the same device (not factory reset).
 class DeviceIdService {
   DeviceIdService._();
 
@@ -50,12 +46,10 @@ class DeviceIdService {
       debugPrint('DeviceIdService: failed to read device id: $e');
     }
 
-    // Last resort — does not survive reinstall; still allows same-session sync.
     _cached = const Uuid().v4();
     return _cached!;
   }
 
-  /// Firestore / local owner key for guest sessions.
   Future<String> getGuestOwnerId() async {
     final id = await getId();
     return 'guest_$id';

@@ -63,7 +63,6 @@ class AuthService {
     return _auth.signInWithCredential(credential);
   }
 
-  /// Used so guest device-id sync can write to Firestore under auth rules.
   Future<UserCredential> signInAnonymously() {
     return _auth.signInAnonymously();
   }

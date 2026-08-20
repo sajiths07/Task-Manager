@@ -147,16 +147,17 @@ class _AuthScreenState extends State<AuthScreen>
                               : () => context
                                   .read<AuthController>()
                                   .continueAsGuest(),
-                          child: const Text('Continue without account'),
+                          child: const Text(
+                            AppConstants.continueWithoutAccountLabel,
+                          ),
                         ),
+                        const SizedBox(height: 4),
                         Text(
-                          'Tasks sync to this device id so they can restore '
-                          'after reinstall on the same phone.',
+                          AppConstants.guestRestoreHint,
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                                color: AppTheme.textPrimary,
+                                height: 1.35,
                               ),
                         ),
                       ],

@@ -41,8 +41,13 @@ class AuthController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   bool get canEnterApp =>
       !_forceAuthScreen && (isSignedIn || skippedAuth);
+  bool get isGuestSession => skippedAuth && !isSignedIn;
+  bool get canDeviceIdBackup =>
+      isGuestSession &&
+      isAnonymousGuest &&
+      _guestOwnerId != null &&
+      _guestOwnerId!.startsWith('guest_');
 
-  /// Cloud + local ownership key: Firebase uid for accounts, `guest_<deviceId>` for guests.
   String? get ownerId {
     if (isSignedIn) return _user!.uid;
     return _guestOwnerId;
@@ -51,7 +56,6 @@ class AuthController extends ChangeNotifier {
   String? get email => _user?.email;
   String? get displayName => _user?.displayName;
 
-  /// Consumed once after guest → account sign-in so tasks can move to the new uid.
   String? takePendingMigrationOwnerId() {
     final id = _pendingMigrationOwnerId;
     _pendingMigrationOwnerId = null;
@@ -70,7 +74,6 @@ class AuthController extends ChangeNotifier {
       final savedGuest =
           prefs.getBool(AppConstants.guestModePrefsKey) ?? false;
 
-      // Prefer a real signed-in account if Firebase restored one.
       if (_user != null && !_user!.isAnonymous) {
         await _setGuestModePersisted(false);
         _skippedAuth = false;
@@ -79,7 +82,6 @@ class AuthController extends ChangeNotifier {
         return;
       }
 
-      // Firebase anonymous session survives normal app restarts.
       if (_user?.isAnonymous == true) {
         _skippedAuth = true;
         _forceAuthScreen = false;
@@ -88,8 +90,6 @@ class AuthController extends ChangeNotifier {
         return;
       }
 
-      // Local-only / previous guest choice — restore after restart even if
-      // anonymous auth was unavailable or not yet restored.
       if (savedGuest) {
         await _restoreGuestSession(showError: false);
       }
@@ -107,19 +107,26 @@ class AuthController extends ChangeNotifier {
 
     try {
       if (_auth.currentUser == null) {
-        await _auth.signInAnonymously();
+        final credential = await _auth.signInAnonymously();
+        _user = credential.user ?? _auth.currentUser;
+      } else if (_auth.currentUser!.isAnonymous) {
+        _user = _auth.currentUser;
+      }
+      if (_user == null || !_user!.isAnonymous) {
+        throw FirebaseAuthException(
+          code: 'operation-not-allowed',
+          message:
+              'Anonymous sign-in is required for device ID backup without login.',
+        );
       }
       _skippedAuth = true;
       await _setGuestModePersisted(true);
     } catch (e) {
-      // Still enter the app as a local guest so restart does not kick
-      // the user back to the login/setup screen.
       _skippedAuth = true;
       await _setGuestModePersisted(true);
       if (showError) {
         _errorMessage =
-            'Guest cloud backup unavailable. Tasks stay on this device. '
-            '(${_auth.mapError(e)})';
+            '${AppConstants.guestCloudUnavailable} (${_auth.mapError(e)})';
       }
     }
   }
@@ -159,10 +166,32 @@ class AuthController extends ChangeNotifier {
         return;
       }
       await _restoreGuestSession(showError: true);
+      await _ensureGuestOwnerId();
+      _skippedAuth = true;
+      _forceAuthScreen = false;
     } finally {
       _forceAuthScreen = false;
       _busy = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> ensureDeviceIdBackup() async {
+    if (isSignedIn || !skippedAuth) return;
+    await _ensureGuestOwnerId();
+    if (canDeviceIdBackup) return;
+    try {
+      if (_auth.currentUser == null) {
+        final credential = await _auth.signInAnonymously();
+        _user = credential.user ?? _auth.currentUser;
+      } else if (_auth.currentUser!.isAnonymous) {
+        _user = _auth.currentUser;
+      }
+      _skippedAuth = true;
+      await _setGuestModePersisted(true);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('ensureDeviceIdBackup: $e');
     }
   }
 
@@ -218,7 +247,6 @@ class AuthController extends ChangeNotifier {
       final previousOwner = ownerId;
       final wasGuest = skippedAuth || isAnonymousGuest;
 
-      // Leave anonymous session before account sign-in so credentials apply cleanly.
       if (_auth.currentUser?.isAnonymous == true) {
         await _auth.signOut();
       }
@@ -238,7 +266,6 @@ class AuthController extends ChangeNotifier {
       return true;
     } catch (e) {
       _errorMessage = _auth.mapError(e);
-      // If account sign-in failed after leaving a guest session, put guest back.
       final prefs = await SharedPreferences.getInstance();
       final savedGuest =
           prefs.getBool(AppConstants.guestModePrefsKey) ?? false;

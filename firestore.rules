@@ -20,9 +20,6 @@ service cloud.firestore {
     }
 
     match /tasks/{taskId} {
-      // Account tasks stay locked to that uid.
-      // Guest tasks use userId = guest_<deviceId> so reinstall on the same
-      // phone can restore; anonymous auth is required to write them.
       allow create: if signedIn() && (
         request.resource.data.userId == request.auth.uid ||
         (isAnonymous() && isGuestOwnerKey(request.resource.data))
@@ -41,10 +38,8 @@ service cloud.firestore {
         (
           isGuestOwnerKey(resource.data)
           && (
-            // Guest keeps editing their device bucket
             (isAnonymous()
               && request.resource.data.userId == resource.data.userId) ||
-            // Account sign-in may claim guest tasks onto the new uid
             request.resource.data.userId == request.auth.uid
           )
         )
